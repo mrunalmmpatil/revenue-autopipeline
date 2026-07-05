@@ -8,7 +8,11 @@ from pydantic import ValidationError
 
 from autopipeline.agent.client import LLMError
 from autopipeline.agent.prompts import business_report_prompts
-from autopipeline.business import generate_business_report, select_kpis_rules
+from autopipeline.business import (
+    generate_business_report,
+    select_kpis_rules,
+    template_business_report,
+)
 from autopipeline.config import LLMConfig
 from autopipeline.schemas import (
     BusinessFinding,
@@ -18,6 +22,7 @@ from autopipeline.schemas import (
     Fact,
     FactSheet,
     TopSegmentShare,
+    business_facts,
     validate_business_report,
 )
 
@@ -98,7 +103,7 @@ def make_report(**overrides) -> BusinessReport:
             {
                 "title": f"Finding {i}",
                 "body": "Grounded statement.",
-                "supporting_fact_ids": ["corr_Quantity"],
+                "supporting_fact_ids": ["biz_mom_growth"],
             }
             for i in range(3)
         ],
@@ -197,12 +202,12 @@ class TestValidateBusinessReport:
             {
                 "title": "Grounded",
                 "body": "b",
-                "supporting_fact_ids": ["corr_Quantity"],
+                "supporting_fact_ids": ["biz_share_Category"],
             },
             {
                 "title": "Hallucinated",
                 "body": "b",
-                "supporting_fact_ids": ["corr_Quantity", "ghost_fact"],
+                "supporting_fact_ids": ["biz_share_Category", "ghost_fact"],
             },
             {
                 "title": "Also grounded",
@@ -215,6 +220,26 @@ class TestValidateBusinessReport:
         assert "Hallucinated" in errors[0]
         assert "ghost_fact" in errors[0]
 
+    def test_finding_citing_technical_fact_is_rejected(self, fact_sheet):
+        findings = [
+            {"title": "Tech", "body": "b", "supporting_fact_ids": ["corr_Quantity"]},
+            {"title": "Ok1", "body": "b", "supporting_fact_ids": ["biz_mom_growth"]},
+            {"title": "Ok2", "body": "b", "supporting_fact_ids": ["biz_share_Category"]},
+        ]
+        errors = validate_business_report(make_report(findings=findings), fact_sheet)
+        assert any("non-business" in e and "corr_Quantity" in e for e in errors)
+
+    def test_kpi_citing_technical_fact_is_rejected(self, fact_sheet):
+        report = make_report(
+            kpis=[
+                {"fact_id": "biz_total_revenue", "label": "Total revenue"},
+                {"fact_id": "biz_transactions", "label": "Transactions"},
+                {"fact_id": "model_best", "label": "Best model"},
+            ]
+        )
+        errors = validate_business_report(report, fact_sheet)
+        assert any("non-business" in e and "model_best" in e for e in errors)
+
 
 @pytest.fixture()
 def llm_config() -> LLMConfig:
@@ -225,6 +250,7 @@ def valid_business_json() -> str:
     return json.dumps(
         {
             "headline": "Spend is driven by volume, not price.",
+            "executive_summary": "This brief covers retail spend across categories and months.",
             "kpis": [
                 {"fact_id": "biz_total_revenue", "label": "Total revenue"},
                 {"fact_id": "biz_transactions", "label": "Transactions"},
@@ -232,9 +258,9 @@ def valid_business_json() -> str:
             ],
             "findings": [
                 {
-                    "title": "Quantity drives spend",
-                    "body": "Quantity is the strongest correlate of spend.",
-                    "supporting_fact_ids": ["corr_Quantity"],
+                    "title": "Revenue is sizeable",
+                    "body": "Total revenue reached a healthy level across all records.",
+                    "supporting_fact_ids": ["biz_total_revenue"],
                 },
                 {
                     "title": "Category concentration",
@@ -275,14 +301,15 @@ class TestGenerateBusinessReport:
         # the corrective retry quoted the unknown id back to the model
         assert "made_up_kpi_99" in client.calls[1][1]
 
-    def test_persistent_hallucination_returns_none(self, fact_sheet, llm_config):
+    def test_persistent_hallucination_uses_template_fallback(self, fact_sheet, llm_config):
         bad = json.loads(valid_business_json())
         bad["kpis"][0]["fact_id"] = "made_up_kpi_99"
         client = FakeClient([json.dumps(bad), json.dumps(bad)])
         report, provenance = generate_business_report(fact_sheet, llm_config, client=client)
-        assert report is None  # no template fallback for the business report
+        assert report is not None  # template fallback keeps the business tab populated
         assert provenance.source == "fallback"
         assert provenance.fallback_reason == "semantic_check_failed"
+        assert validate_business_report(report, fact_sheet) == []
 
     def test_transport_failure_cascades_to_fallback_model(self, fact_sheet):
         config = LLMConfig(
@@ -294,18 +321,27 @@ class TestGenerateBusinessReport:
         assert provenance.llm_model_id == "fake/fallback-model"
         assert report is not None
 
-    def test_all_models_down_returns_none(self, fact_sheet):
+    def test_all_models_down_uses_template_fallback(self, fact_sheet):
         config = LLMConfig(
             enabled=True, api_key="test-key", fallback_model="fake/fallback-model"
         )
         client = FakeClient([LLMError("boom"), LLMError("boom")])
         report, provenance = generate_business_report(fact_sheet, config, client=client)
-        assert report is None
+        assert report is not None
         assert provenance.source == "fallback"
         assert provenance.fallback_reason == "timeout"
+        assert validate_business_report(report, fact_sheet) == []
 
-    def test_llm_disabled_returns_none(self, fact_sheet):
+    def test_llm_disabled_uses_template_fallback(self, fact_sheet):
         report, provenance = generate_business_report(fact_sheet, LLMConfig(enabled=False))
+        assert report is not None
+        assert provenance.fallback_reason == "llm_disabled"
+        assert validate_business_report(report, fact_sheet) == []
+
+    def test_degenerate_sheet_yields_no_report(self):
+        # No business facts -> template returns None, tab shows KPIs/charts only.
+        sheet = FactSheet(facts=[Fact(id="target_mean", kind="target", statement="s", value=5.0)])
+        report, provenance = generate_business_report(sheet, LLMConfig(enabled=False))
         assert report is None
         assert provenance.fallback_reason == "llm_disabled"
 
@@ -318,10 +354,20 @@ class TestBusinessPrompts:
         assert "fact_id" in system
         assert "automatic rejection" in system
 
-    def test_user_embeds_facts_and_context(self, fact_sheet):
+    def test_system_has_audience_and_opener_instructions(self, fact_sheet):
+        system, _ = business_report_prompts(fact_sheet)
+        assert "non-technical" in system.lower()
+        assert "plain business" in system.lower()
+        assert "what this data is about" in system.lower()
+
+    def test_user_embeds_only_business_facts(self, fact_sheet):
         _, user = business_report_prompts(fact_sheet, business_context="UK retail chain")
         assert "UK retail chain" in user
         assert "biz_total_revenue" in user
+        # technical facts are filtered out of the business prompt
+        assert "corr_Quantity" not in user
+        assert "model_best" not in user
+        assert "dq_note" not in user
 
 
 def sheet_of(**values) -> FactSheet:
@@ -357,11 +403,10 @@ class TestSelectKpisRules:
         assert [k.fact_id for k in kpis][-1] == "biz_share_region"
         assert kpis[-1].label == "Top region share"
 
-    def test_no_business_facts_falls_back_to_model(self):
+    def test_no_core_facts_returns_empty(self):
+        # A model fact must never be surfaced as a business KPI tile.
         sheet = sheet_of(target_mean=5.0, model_best="ridge")
-        kpis = select_kpis_rules(sheet)
-        assert [k.fact_id for k in kpis] == ["model_best"]
-        assert kpis[0].label == "Best model"
+        assert select_kpis_rules(sheet) == []
 
     def test_empty_sheet_returns_no_tiles(self):
         assert select_kpis_rules(FactSheet()) == []
@@ -374,3 +419,31 @@ class TestSelectKpisRules:
     def test_all_labels_within_schema_bound(self, fact_sheet):
         for kpi in select_kpis_rules(fact_sheet):
             assert len(kpi.label) <= 40
+
+
+class TestBusinessFacts:
+    def test_filters_to_business_kinds(self, fact_sheet):
+        kept = {f.id for f in business_facts(fact_sheet).facts}
+        assert {"biz_total_revenue", "biz_share_Category"} <= kept
+        assert "corr_Quantity" not in kept
+        assert "model_best" not in kept
+        assert "dq_note" not in kept
+
+
+class TestTemplateBusinessReport:
+    def test_builds_valid_business_report(self, fact_sheet):
+        report = template_business_report(fact_sheet, "UK retail chain", "total_spend")
+        assert report is not None
+        assert validate_business_report(report, fact_sheet) == []
+        assert len(report.kpis) >= 3
+        assert len(report.findings) >= 3
+        assert report.executive_summary.startswith("UK retail chain")
+
+    def test_is_deterministic(self, fact_sheet):
+        a = template_business_report(fact_sheet, "ctx", "total_spend")
+        b = template_business_report(fact_sheet, "ctx", "total_spend")
+        assert a.model_dump() == b.model_dump()
+
+    def test_none_on_degenerate_sheet(self):
+        sheet = FactSheet(facts=[Fact(id="target_mean", kind="target", statement="s", value=1.0)])
+        assert template_business_report(sheet) is None

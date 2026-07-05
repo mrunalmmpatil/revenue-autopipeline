@@ -127,6 +127,7 @@ def fact_sheet(eda) -> FactSheet:
 def business_report() -> BusinessReport:
     return BusinessReport(
         headline="Caribbean routes and massage services carry revenue.",
+        executive_summary="This brief covers spa revenue across cruise routes and months.",
         kpis=[
             BusinessKPI(fact_id="biz_total_revenue", label="Total revenue"),
             BusinessKPI(fact_id="biz_transactions", label="Transactions"),
@@ -135,8 +136,8 @@ def business_report() -> BusinessReport:
         findings=[
             BusinessFinding(
                 title="Massage drives revenue",
-                body="Massage revenue is the strongest correlate.",
-                supporting_fact_ids=["corr_massage_revenue"],
+                body="Massage services bring in the largest share of onboard spend.",
+                supporting_fact_ids=["biz_share_region"],
             ),
             BusinessFinding(
                 title="Regional concentration",
@@ -256,7 +257,7 @@ class TestCharts:
         figure = correlation_heatmap(eda)
         assert isinstance(figure, go.Figure)
         heatmap = figure.data[0]
-        assert list(heatmap.x) == [TARGET, "massage_revenue"]
+        assert list(heatmap.x) == ["Total Spa Revenue", "Massage Revenue"]  # humanized
         assert heatmap.zmin == -1 and heatmap.zmax == 1
 
     def test_group_revenue_bars_sorted(self, eda):
@@ -281,7 +282,7 @@ class TestCharts:
 
     def test_importance_bars(self, results):
         figure = importance_bars(results)
-        assert set(figure.data[0].y) == {"massage_revenue", "passenger_count"}
+        assert set(figure.data[0].y) == {"Massage Revenue", "Passenger Count"}  # humanized
 
     def test_figure_html_fragment(self, eda):
         html = figure_html(correlation_heatmap(eda))
@@ -412,15 +413,32 @@ class TestTwoTabLayout:
     def test_headline_findings_and_recommendations(self, html):
         assert "Caribbean routes and massage services carry revenue." in html
         assert "Business findings" in html
-        assert "grounded in: corr_massage_revenue" in html
+        assert "Massage drives revenue" in html  # a finding title (no fact ids shown)
         assert "Bundle massage upsells at booking time." in html
 
-    def test_detailed_insights_kept_alongside_business_report(self, html):
-        assert "Detailed insights" in html
-        assert "Caribbean voyages out-earn Baltic ones." in html
+    def test_detailed_insights_on_pipeline_tab(self, html):
+        biz, _, pipe = html.partition('id="panel-pipeline"')
+        assert "Detailed insights" in pipe
+        assert "Detailed insights" not in biz
+        assert "Caribbean voyages out-earn Baltic ones." in pipe
+
+    def test_business_panel_has_no_technical_terms(self, html):
+        import re
+
+        start = html.find('id="panel-business"')
+        end = html.find('id="panel-pipeline"')
+        panel = re.sub(r"<script.*?</script>", " ", html[start:end], flags=re.S)
+        leak = re.compile(
+            r"Pearson|holdout|R²|RMSE|XGBoost|random_forest|linear_regression|"
+            r"\bskew|\boutlier|per row|standard deviation|feature importance|"
+            r"encoded features|correlat",
+            re.I,
+        )
+        hits = sorted({m.group(0) for m in leak.finditer(panel)})
+        assert hits == [], f"technical terms leaked into business panel: {hits}"
 
     def test_trend_chart_on_business_tab(self, html):
-        assert f"Monthly {TARGET}" in html
+        assert "Monthly Total Spa Revenue" in html  # humanized target
 
     def test_fallback_uses_rule_tiles_and_insights(self, report_kwargs):
         html = render_report(**dict(report_kwargs, business_report=None))
@@ -437,7 +455,7 @@ class TestTwoTabLayout:
             **dict(report_kwargs, fact_sheet=None, business_report=None)
         )
         assert 'id="panel-business"' in html
-        assert "Executive summary" in html
+        assert "Analyst summary" in html  # technical narrative lives on the pipeline tab
         assert "Total revenue" not in html
 
     def test_tab_switcher_dispatches_resize(self, html):

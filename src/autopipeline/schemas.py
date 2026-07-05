@@ -206,6 +206,17 @@ class FactSheet(BaseModel):
         self.facts.append(fact)
 
 
+# Fact kinds safe to show a non-technical business audience. Everything else
+# (raw target stats, correlations, data-quality, model metrics, importances) is
+# technical and belongs on the Pipeline Report tab only.
+BUSINESS_FACT_KINDS = frozenset({"business", "group_revenue"})
+
+
+def business_facts(sheet: FactSheet) -> FactSheet:
+    """A FactSheet filtered to business-audience facts (see BUSINESS_FACT_KINDS)."""
+    return FactSheet(facts=[f for f in sheet.facts if f.kind in BUSINESS_FACT_KINDS])
+
+
 # ---------------------------------------------------------------------------
 # Model results (trainer -> report)
 # ---------------------------------------------------------------------------
@@ -272,6 +283,9 @@ class BusinessFinding(BaseModel):
 class BusinessReport(BaseModel):
     headline: str = Field(max_length=200)
     theme: ReportTheme = "classic"  # visual theme suited to the company/dataset
+    # Plain-English opener for the Business Insights tab (audience: non-technical
+    # stakeholders). Default "" keeps older saved business_report.json loadable.
+    executive_summary: str = Field("", max_length=1500)
     kpis: list[BusinessKPI] = Field(min_length=3, max_length=6)
     findings: list[BusinessFinding] = Field(min_length=3, max_length=5)
     recommendations: list[Annotated[str, StringConstraints(min_length=1, max_length=300)]] = (
@@ -417,6 +431,12 @@ def validate_business_report(report: BusinessReport, fact_sheet: FactSheet) -> l
             errors.append(
                 f"KPI '{kpi.label}' cites fact '{kpi.fact_id}' which has no value to display."
             )
+        elif known[kpi.fact_id].kind not in BUSINESS_FACT_KINDS:
+            errors.append(
+                f"KPI '{kpi.label}' cites non-business fact '{kpi.fact_id}' "
+                f"(kind={known[kpi.fact_id].kind}); the business brief may only cite "
+                "business facts."
+            )
         if kpi.fact_id in seen:
             errors.append(f"Fact id '{kpi.fact_id}' is used by more than one KPI.")
         seen.add(kpi.fact_id)
@@ -426,5 +446,14 @@ def validate_business_report(report: BusinessReport, fact_sheet: FactSheet) -> l
         if unknown:
             errors.append(
                 f"Finding {i + 1} ('{finding.title}') cites unknown fact ids: {unknown}."
+            )
+        technical = [
+            fid
+            for fid in finding.supporting_fact_ids
+            if fid in known and known[fid].kind not in BUSINESS_FACT_KINDS
+        ]
+        if technical:
+            errors.append(
+                f"Finding {i + 1} ('{finding.title}') cites non-business facts: {technical}."
             )
     return errors

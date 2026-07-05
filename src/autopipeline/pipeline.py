@@ -131,6 +131,7 @@ def stage_business(ctx: PipelineContext) -> PipelineContext:
         ctx.fact_sheet,
         ctx.config.llm,
         business_context=ctx.config.run.business_context,
+        target_column=ctx.cleaning_plan.target_column if ctx.cleaning_plan else "",
     )
     return ctx
 
@@ -140,7 +141,11 @@ def _resolve_theme(ctx: PipelineContext) -> tuple[str, str]:
     keyword rules over the business context and column names > default."""
     if ctx.config.run.theme:
         return ctx.config.run.theme, "set by flag"
-    if ctx.business_report is not None:
+    if (
+        ctx.business_report is not None
+        and ctx.business_provenance is not None
+        and ctx.business_provenance.source == "llm"
+    ):
         return ctx.business_report.theme, "chosen by LLM"
     columns = tuple(ctx.clean_df.columns) if ctx.clean_df is not None else ()
     return select_theme_rules(ctx.config.run.business_context, columns), "keyword rules"

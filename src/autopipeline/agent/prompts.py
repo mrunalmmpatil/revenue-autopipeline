@@ -17,6 +17,7 @@ from autopipeline.schemas import (
     FactSheet,
     InsightsReport,
     ModelingPlan,
+    business_facts,
 )
 
 JSON_ONLY_RULES = (
@@ -119,27 +120,40 @@ def business_report_prompts(
     business_context: str | None = None,
 ) -> tuple[str, str]:
     system = (
-        "You are a chief analytics officer writing an executive brief for "
-        "business stakeholders: a headline, the KPIs that matter, findings, and "
-        "actionable recommendations. Choose 3-6 KPIs by fact_id from the fact "
-        "sheet — pick the ones most relevant to THIS dataset and business "
-        "context; you supply only the label, and the report renders the fact's "
-        "actual value. Also choose the report theme that suits the company: "
-        "'classic' (blue, the default), 'forest' (green — grocery, agriculture, "
-        "health, sustainability), or 'ember' (warm orange — retail, hospitality, "
-        "food & beverage, consumer brands). "
-        "Every number you mention must come verbatim from the "
-        "fact sheet, and every finding must cite the ids of the facts that "
-        "support it in supporting_fact_ids. Do not invent, recompute, or "
-        "extrapolate numbers. Citing an id that is not in the fact sheet is an "
-        "automatic rejection.\n\n"
+        "You are a chief analytics officer writing an executive brief for a "
+        "NON-TECHNICAL business audience — the CEO, sales, leadership, and "
+        "clients. Write in plain business English. Produce: a headline, a short "
+        "executive_summary, 3-6 KPIs, findings, and actionable recommendations.\n\n"
+        "Begin executive_summary with 1-2 sentences framing WHAT THIS DATA IS "
+        "ABOUT — the domain, scope, time range, and main segments — so a reader "
+        "with no prior context understands the subject. If the business context "
+        "describes an external client or company, additionally frame that "
+        "client's business in the opener.\n\n"
+        "AUDIENCE RULES — do NOT use or mention any of: statistical terms (mean, "
+        "median, standard deviation, correlation, Pearson, skew, skewness, "
+        "outliers, distribution, percentile); model or machine-learning terms "
+        "(model, R², RMSE, accuracy, XGBoost, random forest, feature "
+        "importance); or data-cleaning, row-count, or raw column-name jargon. "
+        "Translate segment and dimension names into readable words. Talk about "
+        "revenue, customers, segments, seasons, and what to do about them. "
+        "('Average' and 'total' are fine.)\n\n"
+        "Choose 3-6 KPIs by fact_id from the fact sheet — the ones most relevant "
+        "to THIS business; you supply only the label, and the report renders the "
+        "fact's actual value. Also choose the report theme that suits the "
+        "company: 'classic' (blue, the default), 'forest' (green — grocery, "
+        "agriculture, health, sustainability), or 'ember' (warm orange — retail, "
+        "hospitality, food & beverage, consumer brands).\n\n"
+        "Every number you mention must come verbatim from the fact sheet, and "
+        "every finding must cite the ids of the facts that support it in "
+        "supporting_fact_ids. Do not invent, recompute, or extrapolate numbers. "
+        "Citing an id that is not in the fact sheet is an automatic rejection.\n\n"
         f"JSON schema of the required BusinessReport:\n{_schema_block(BusinessReport)}\n\n"
         + JSON_ONLY_RULES
     )
     user = (
-        "Write a BusinessReport grounded in these facts.\n"
+        "Write a BusinessReport grounded in these business facts.\n"
         + _context_block(business_context)
-        + f"\nFact sheet:\n{fact_sheet.model_dump_json(indent=1)}"
+        + f"\nFact sheet:\n{business_facts(fact_sheet).model_dump_json(indent=1)}"
     )
     return system, user
 

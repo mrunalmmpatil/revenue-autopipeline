@@ -313,11 +313,12 @@
     </div>
     {% endif %}
 
+    {% if business and business.executive_summary %}
     <div class="section-head"><div class="section-icon">📋</div><h2>Executive summary</h2></div>
     <div class="card">
-      <p>{{ insights.executive_summary }}</p>
-      {% if insights.model_summary %}<p>{{ insights.model_summary }}</p>{% endif %}
+      <p>{{ business.executive_summary }}</p>
     </div>
+    {% endif %}
 
     {% if business %}
     <div class="section-head"><div class="section-icon">💡</div><h2>Business findings</h2></div>
@@ -326,7 +327,6 @@
       <div class="insight">
         <h3>{{ finding.title }}</h3>
         <p>{{ finding.body }}</p>
-        <div class="facts">grounded in: {{ finding.supporting_fact_ids | join(", ") }}</div>
       </div>
       {% endfor %}
     </div>
@@ -338,20 +338,6 @@
       </ul>
     </div>
     {% endif %}
-
-    <div class="section-head"><div class="section-icon">🔍</div><h2>Detailed insights</h2></div>
-    <div class="card">
-      {% for insight in insights.insights %}
-      <div class="insight">
-        <span class="kind">{{ insight.kind }}</span>
-        <h3>{{ insight.title }}</h3>
-        <p>{{ insight.body }}</p>
-        {% if insight.supporting_fact_ids %}
-        <div class="facts">grounded in: {{ insight.supporting_fact_ids | join(", ") }}</div>
-        {% endif %}
-      </div>
-      {% endfor %}
-    </div>
 
     {% if business_charts %}
     <div class="section-head"><div class="section-icon">📊</div><h2>Business charts</h2></div>
@@ -374,6 +360,30 @@
       <div class="kpi"><div class="kpi-icon">🏆</div><div><div class="value" data-value="{{ '%.3f'|format(results.holdout_metrics.r2) }}">{{ "%.3f"|format(results.holdout_metrics.r2) }}</div><div class="label">holdout R² ({{ results.best_model.value }})</div></div></div>
       {% endif %}
     </div>
+
+    {% if insights.executive_summary or insights.model_summary %}
+    <div class="section-head"><div class="section-icon">📋</div><h2>Analyst summary</h2></div>
+    <div class="card">
+      {% if insights.executive_summary %}<p>{{ insights.executive_summary }}</p>{% endif %}
+      {% if insights.model_summary %}<p>{{ insights.model_summary }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if insights.insights %}
+    <div class="section-head"><div class="section-icon">🔍</div><h2>Detailed insights</h2></div>
+    <div class="card">
+      {% for insight in insights.insights %}
+      <div class="insight">
+        <span class="kind">{{ insight.kind }}</span>
+        <h3>{{ insight.title }}</h3>
+        <p>{{ insight.body }}</p>
+        {% if insight.supporting_fact_ids %}
+        <div class="facts">grounded in: {{ insight.supporting_fact_ids | join(", ") }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
 
     <div class="section-head"><div class="section-icon">🧹</div><h2>Data quality &amp; cleaning log</h2></div>
     <div class="card">
