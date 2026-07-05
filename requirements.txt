@@ -1,0 +1,7 @@
+# Streamlit Community Cloud installs these, then runs streamlit_app.py.
+# "." installs this package plus its runtime deps declared in pyproject.toml
+# (pandas, scikit-learn, xgboost, plotly, ...). streamlit and openai are the
+# optional [app] and [llm] extras, pinned here so Cloud picks them up.
+.
+streamlit>=1.30
+openai>=1.10

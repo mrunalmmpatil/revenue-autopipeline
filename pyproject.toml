@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autopipeline"
+version = "0.1.0"
+description = "Automated revenue analytics: profile, clean, model, and report on tabular revenue data with an LLM-planned, rule-fallback pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Mrunal Patil" }]
+dependencies = [
+    "pandas>=2.0",
+    "scikit-learn>=1.4",
+    "xgboost>=2.0",
+    "plotly>=5.18",
+    "pydantic>=2.5",
+    "pydantic-settings>=2.2",
+    "python-dotenv>=1.0",
+    "jinja2>=3.1",
+    "typer>=0.9",
+    "pyarrow>=14",
+    "joblib>=1.3",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+llm = ["openai>=1.10"]
+app = ["streamlit>=1.30"]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov",
+    "ruff",
+    "papermill",
+    "jupyter",
+    "ipykernel",
+    "nbformat",
+]
+
+[project.scripts]
+autopipeline = "autopipeline.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+autopipeline = ["reporting/*.j2"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

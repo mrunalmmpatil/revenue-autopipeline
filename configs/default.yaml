@@ -1,0 +1,9 @@
+run:
+  seed: 42
+  artifacts_dir: artifacts
+llm:
+  enabled: true
+  provider: openrouter
+  model: meta-llama/llama-3.3-70b-instruct
+  timeout_s: 30
+  send_sample_rows: false

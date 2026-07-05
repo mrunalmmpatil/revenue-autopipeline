@@ -1,0 +1,8 @@
+# Streamlit app configuration.
+[server]
+# The Craigslist sample is ~6 MB; allow generous headroom for other uploads.
+maxUploadSize = 300
+
+[theme]
+# Charts render for a light surface (webapp.CHART_MODE); match the UI to it.
+base = "light"
