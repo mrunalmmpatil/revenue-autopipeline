@@ -72,8 +72,8 @@ class TestFullRun:
     def test_report_business_tab_offline(self, first_run):
         html = first_run.report_path.read_text()
         assert 'id="panel-business" class="panel active"' in html
-        assert "Detailed insights" in html  # insights carry the business tab
-        assert "Business findings" not in html  # no LLM brief offline
+        assert "Business findings" in html  # the offline template brief now populates the tab
+        assert "Detailed insights" in html  # technical narrative lives on the pipeline tab
         assert "Total revenue" in html  # rule-selected KPI tiles still render
 
     def test_theme_resolved_by_rules_offline(self, first_run):
@@ -92,9 +92,11 @@ class TestFullRun:
         assert first_run.business_provenance.source == "fallback"
         assert first_run.business_provenance.fallback_reason == "llm_disabled"
 
-    def test_no_business_report_artifact_offline(self, first_run):
-        assert first_run.business_report is None
-        assert not (first_run.run_dir / "business_report.json").exists()
+    def test_business_report_from_template_offline(self, first_run):
+        # The offline template brief now populates the business tab and is saved.
+        assert first_run.business_report is not None
+        assert first_run.business_provenance.source == "fallback"
+        assert (first_run.run_dir / "business_report.json").exists()
 
     def test_fact_sheet_includes_model_facts(self, first_run):
         assert "model_best" in first_run.fact_sheet.ids()

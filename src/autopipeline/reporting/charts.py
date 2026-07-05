@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from autopipeline.reporting.labels import humanize_label, humanize_model_name
 from autopipeline.reporting.themes import (
     CATEGORICAL,
     DEFAULT_THEME,
@@ -83,7 +84,9 @@ def _colorscale(p: dict[str, str]) -> list[list]:
 CORRELATION_COLORSCALE = _colorscale(PALETTE)
 
 
-def _base_layout(title: str, height: int = 420, p: dict[str, str] | None = None) -> go.Layout:
+def _base_layout(
+    title: str, height: int = 420, p: dict[str, str] | None = None, showlegend: bool = False
+) -> go.Layout:
     p = p or PALETTE
     return go.Layout(
         title={"text": title, "font": {"size": 15, "color": p["ink"]}, "x": 0.0},
@@ -91,43 +94,54 @@ def _base_layout(title: str, height: int = 420, p: dict[str, str] | None = None)
         paper_bgcolor=p["surface"],
         plot_bgcolor=p["surface"],
         height=height,
-        margin={"l": 60, "r": 24, "t": 48, "b": 48},
+        margin={"l": 64, "r": 24, "t": 56, "b": 56},
         xaxis={
-            "gridcolor": p["grid"],
+            "showgrid": False,  # business-clean: no gridlines
             "linecolor": p["baseline"],
+            "title": {"font": {"color": p["ink_secondary"], "size": 12}},
             "tickfont": {"color": p["muted"]},
             "zeroline": False,
         },
         yaxis={
-            "gridcolor": p["grid"],
+            "showgrid": False,
             "linecolor": p["baseline"],
+            "title": {"font": {"color": p["ink_secondary"], "size": 12}},
             "tickfont": {"color": p["muted"]},
             "zeroline": False,
         },
         bargap=0.35,
-        showlegend=False,
+        showlegend=showlegend,
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "xanchor": "left",
+            "x": 0.0,
+            "font": {"color": p["ink_secondary"]},
+        },
     )
 
 
 def correlation_heatmap(eda: EDAResult, palette: dict[str, str] | None = None) -> go.Figure:
     p = palette or PALETTE
     columns = list(eda.correlation_matrix)
+    labels = [humanize_label(c) for c in columns]
     z = [[eda.correlation_matrix[row].get(col) for col in columns] for row in columns]
     figure = go.Figure(
         go.Heatmap(
             z=z,
-            x=columns,
-            y=columns,
+            x=labels,
+            y=labels,
             zmin=-1,
             zmax=1,
             colorscale=_colorscale(p),
             colorbar={"title": "r", "outlinewidth": 0, "tickfont": {"color": p["muted"]}},
             hovertemplate="%{y} × %{x}<br>r = %{z:.2f}<extra></extra>",
         ),
-        layout=_base_layout("Pearson correlation matrix", height=560, p=p),
+        layout=_base_layout("Feature correlation matrix", height=560, p=p),
     )
-    figure.update_xaxes(tickangle=45, showgrid=False)
-    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(tickangle=45)
+    figure.update_yaxes(autorange="reversed")
     return figure
 
 
@@ -137,6 +151,7 @@ def group_revenue_bars(
     p = palette or PALETTE
     levels = eda.group_revenue[dim]
     colors = level_color_map(list(levels), p)
+    htarget, hdim = humanize_label(target_column), humanize_label(dim)
     figure = go.Figure(
         go.Bar(
             x=list(levels),
@@ -145,11 +160,12 @@ def group_revenue_bars(
             text=[f"{v:,.0f}" for v in levels.values()],
             textposition="outside",
             textfont={"color": p["ink_secondary"], "size": 11},
-            hovertemplate="%{x}<br>mean " + target_column + " = %{y:,.2f}<extra></extra>",
+            hovertemplate="%{x}<br>average " + htarget + " = %{y:,.2f}<extra></extra>",
         ),
-        layout=_base_layout(f"Mean {target_column} by {dim}", p=p),
+        layout=_base_layout(f"{htarget} by {hdim}", p=p),
     )
-    figure.update_yaxes(title=f"mean {target_column}")
+    figure.update_xaxes(title_text=hdim)
+    figure.update_yaxes(title_text=f"Average {htarget}")
     return figure
 
 
@@ -164,7 +180,8 @@ def box_by_dimension(
     (color follows the entity across charts); when omitted, colors are
     assigned from this chart's own median ordering."""
     p = palette or PALETTE
-    figure = go.Figure(layout=_base_layout(f"{target_column} distribution by {dim}", p=p))
+    htarget, hdim = humanize_label(target_column), humanize_label(dim)
+    figure = go.Figure(layout=_base_layout(f"{htarget} by {hdim}", p=p))
     order = (
         df.groupby(dim, observed=True)[target_column]
         .median()
@@ -184,7 +201,8 @@ def box_by_dimension(
                 boxpoints="outliers",
             )
         )
-    figure.update_yaxes(title=target_column)
+    figure.update_xaxes(title_text=hdim)
+    figure.update_yaxes(title_text=htarget)
     return figure
 
 
@@ -195,6 +213,7 @@ def monthly_revenue_trend(
     p = palette or PALETTE
     monthly = eda.business.monthly_revenue
     months = list(monthly)
+    htarget = humanize_label(target_column)
     figure = go.Figure(
         go.Scatter(
             x=months,
@@ -202,18 +221,18 @@ def monthly_revenue_trend(
             mode="lines+markers",
             line={"color": p["series"], "width": 2},
             marker={"color": p["series"], "size": 8},
-            hovertemplate="%{x}<br>total " + target_column + " = %{y:,.2f}<extra></extra>",
+            hovertemplate="%{x}<br>" + htarget + " = %{y:,.2f}<extra></extra>",
         ),
-        layout=_base_layout(f"Monthly {target_column}", p=p),
+        layout=_base_layout(f"Monthly {htarget}", p=p),
     )
-    figure.update_xaxes(type="category")
-    figure.update_yaxes(title=f"total {target_column}", rangemode="tozero")
+    figure.update_xaxes(type="category", title_text="Month")
+    figure.update_yaxes(title_text=htarget, rangemode="tozero")
     return figure
 
 
 def leaderboard_chart(results: ModelResults, palette: dict[str, str] | None = None) -> go.Figure:
     p = palette or PALETTE
-    names = [s.model.value for s in results.scores]
+    names = [humanize_model_name(s.model.value) for s in results.scores]
     means = [s.cv_metrics["r2_mean"] for s in results.scores]
     stds = [s.cv_metrics["r2_std"] for s in results.scores]
     slots = CATEGORICAL[p["mode"]]
@@ -242,19 +261,26 @@ def leaderboard_chart(results: ModelResults, palette: dict[str, str] | None = No
 
 
 def predicted_vs_actual(
-    y_true: np.ndarray, y_pred: np.ndarray, palette: dict[str, str] | None = None
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    palette: dict[str, str] | None = None,
+    target_column: str = "",
 ) -> go.Figure:
     p = palette or PALETTE
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
     low = float(min(y_true.min(), y_pred.min()))
     high = float(max(y_true.max(), y_pred.max()))
-    figure = go.Figure(layout=_base_layout("Predicted vs actual (holdout)", p=p))
+    htarget = humanize_label(target_column) if target_column else ""
+    figure = go.Figure(
+        layout=_base_layout("Predicted vs actual (holdout)", p=p, showlegend=True)
+    )
     figure.add_trace(
         go.Scatter(
             x=[low, high],
             y=[low, high],
             mode="lines",
+            name="Perfect prediction",
             line={"color": p["baseline"], "width": 1, "dash": "dot"},
             hoverinfo="skip",
         )
@@ -264,12 +290,13 @@ def predicted_vs_actual(
             x=y_true,
             y=y_pred,
             mode="markers",
+            name="Predictions",
             marker={"color": p["series"], "size": 8, "opacity": 0.65},
             hovertemplate="actual %{x:,.0f}<br>predicted %{y:,.0f}<extra></extra>",
         )
     )
-    figure.update_xaxes(title="actual")
-    figure.update_yaxes(title="predicted")
+    figure.update_xaxes(title_text=f"Actual {htarget}".strip())
+    figure.update_yaxes(title_text=f"Predicted {htarget}".strip())
     return figure
 
 
@@ -282,7 +309,7 @@ def importance_bars(
     figure = go.Figure(
         go.Bar(
             x=[v for _, v in items],
-            y=[k for k, _ in items],
+            y=[humanize_label(k) for k, _ in items],
             orientation="h",
             marker={"color": shades, "cornerradius": 4},
             hovertemplate="%{y}<br>importance %{x:.3f}<extra></extra>",

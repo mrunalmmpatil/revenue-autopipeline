@@ -111,7 +111,7 @@ def _business_chart_builders(
 
 
 def _model_chart_builders(
-    results: ModelResults | None, predictions: tuple | None
+    results: ModelResults | None, predictions: tuple | None, target_column: str = ""
 ) -> list[tuple[FigureBuilder, bool]]:
     if results is None:
         return []
@@ -121,7 +121,12 @@ def _model_chart_builders(
     if predictions is not None:
         y_true, y_pred = predictions
         builders.append(
-            (lambda p: charts.predicted_vs_actual(y_true, y_pred, palette=p), False)
+            (
+                lambda p: charts.predicted_vs_actual(
+                    y_true, y_pred, palette=p, target_column=target_column
+                ),
+                False,
+            )
         )
     if results.feature_importances:
         builders.append((lambda p: charts.importance_bars(results, palette=p), False))
@@ -290,7 +295,7 @@ def render_report(
             _eda_chart_builders(eda, target_column, clean_df), light, dark
         ),
         model_charts=_dual_fragments(
-            _model_chart_builders(results, predictions), light, dark
+            _model_chart_builders(results, predictions, target_column), light, dark
         ),
         dataset_tags=_dataset_tags(profile, cleaning_log, eda),
         colors_light=light,

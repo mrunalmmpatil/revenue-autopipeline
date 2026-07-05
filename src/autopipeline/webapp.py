@@ -171,39 +171,29 @@ def _render_tiles(tiles: list[dict[str, Any]]) -> None:
 
 def _render_business_tab(data: dict[str, Any]) -> None:
     br = data["business_report"]
-    insights = data["insights"]
     palette = data["palette"]
 
-    if br is not None:
-        st.subheader(br.headline)
-    else:
-        st.subheader("Business insights")
-        st.caption("LLM business brief unavailable — showing rule-based insights.")
+    st.subheader(br.headline if br is not None else "Business insights")
 
     _render_tiles(_kpi_tiles(br, data["fact_sheet"]))
 
-    if insights is not None and insights.executive_summary:
-        st.markdown("#### Executive summary")
-        st.write(insights.executive_summary)
-
-    if br is not None:
-        findings = [(f.title, f.body) for f in br.findings]
-        recs = list(br.recommendations)
+    if br is None:
+        # Degenerate frame (no business facts): KPIs + charts only, never the
+        # technical insights narrative.
+        st.caption("Business brief unavailable for this dataset — showing KPIs and charts.")
     else:
-        items = insights.insights if insights else []
-        findings = [(i.title, i.body) for i in items if i.kind == "finding"]
-        recs = [i.body for i in items if i.kind == "recommendation"]
-
-    if findings:
-        st.markdown("#### Business findings")
-        for title, body in findings:
-            st.markdown(f"**{title}**")
-            st.write(body)
-
-    if recs:
-        st.markdown("#### Recommendations")
-        for r in recs:
-            st.markdown(f"- {r}")
+        if br.executive_summary:
+            st.markdown("#### Executive summary")
+            st.write(br.executive_summary)
+        if br.findings:
+            st.markdown("#### Business findings")
+            for finding in br.findings:
+                st.markdown(f"**{finding.title}**")
+                st.write(finding.body)
+        if br.recommendations:
+            st.markdown("#### Recommendations")
+            for rec in br.recommendations:
+                st.markdown(f"- {rec}")
 
     for build, _wide in _business_chart_builders(data["eda"], data["target_column"]):
         st.plotly_chart(build(palette), use_container_width=True)
@@ -265,8 +255,25 @@ def _render_pipeline_tab(data: dict[str, Any]) -> None:
     st.markdown("#### Provenance")
     _render_provenance(data["provenances"])
 
+    insights = data["insights"]
+    if insights is not None and (insights.executive_summary or insights.model_summary):
+        st.markdown("#### Analyst summary")
+        if insights.executive_summary:
+            st.write(insights.executive_summary)
+        if insights.model_summary:
+            st.write(insights.model_summary)
+
+    if insights is not None and insights.insights:
+        st.markdown("#### Detailed insights")
+        for ins in insights.insights:
+            st.markdown(f"**{ins.title}**  ·  _{ins.kind}_")
+            st.write(ins.body)
+
     st.markdown("#### Data quality & cleaning log")
     st.write(f"{cleaning_log.rows_before:,} rows in → {cleaning_log.rows_after:,} rows out.")
+    if insights is not None and insights.data_quality_notes:
+        for note in insights.data_quality_notes:
+            st.markdown(f"- {note}")
     if cleaning_log.actions:
         actions = pd.DataFrame([a.model_dump() for a in cleaning_log.actions])
         st.dataframe(actions, use_container_width=True, hide_index=True)
@@ -288,7 +295,9 @@ def _render_pipeline_tab(data: dict[str, Any]) -> None:
             f'RMSE {hm.get("rmse", float("nan")):.2f}, MAE {hm.get("mae", float("nan")):.2f} · '
             f"{results.n_features_used} encoded features · {results.cv_folds}-fold CV."
         )
-        for build, _wide in _model_chart_builders(results, data["predictions"]):
+        for build, _wide in _model_chart_builders(
+            results, data["predictions"], data["target_column"]
+        ):
             st.plotly_chart(build(palette), use_container_width=True)
     else:
         st.info("No model results (modeling stage was skipped).")

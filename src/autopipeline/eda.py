@@ -268,7 +268,7 @@ def _group_facts(eda: EDAResult, target: str) -> list[Fact]:
                 id=f"group_{dim}_top",
                 kind="group_revenue",
                 statement=(
-                    f"'{top}' has the highest mean {target} of any {dim} "
+                    f"'{top}' is the top-performing {dim} by average {target} "
                     f"({levels[top]:,.2f})."
                 ),
                 value=levels[top],
@@ -280,7 +280,7 @@ def _group_facts(eda: EDAResult, target: str) -> list[Fact]:
                     id=f"group_{dim}_bottom",
                     kind="group_revenue",
                     statement=(
-                        f"'{bottom}' has the lowest mean {target} of any {dim} "
+                        f"'{bottom}' is the lowest {dim} by average {target} "
                         f"({levels[bottom]:,.2f})."
                     ),
                     value=levels[bottom],
@@ -293,8 +293,8 @@ def _group_facts(eda: EDAResult, target: str) -> list[Fact]:
                         id=f"group_{dim}_ratio",
                         kind="group_revenue",
                         statement=(
-                            f"Mean {target} for {dim}='{top}' is {ratio:.2f}x "
-                            f"that of '{bottom}'."
+                            f"The top {dim} ('{top}') is about {ratio:.2f}x the "
+                            f"bottom ('{bottom}')."
                         ),
                         value=ratio,
                     )
