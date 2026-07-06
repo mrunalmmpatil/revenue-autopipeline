@@ -34,9 +34,11 @@ class LLMConfig(BaseModel):
     provider: Literal["openrouter", "groq"] = "openrouter"
     base_url: str | None = None  # derived from provider when None
     api_key: str | None = None  # falls back to provider env var when None
-    model: str = "meta-llama/llama-3.3-70b-instruct"
-    # Tried when the primary model fails (transport error or rejected output),
-    # before giving up and using the rule-based planner.
+    # Free-tier OpenRouter auto-router by default (no credits required; rate-limited).
+    # configs/default.yaml can override; set AUTOPIPELINE_LLM__MODEL for a paid one.
+    model: str = "openrouter/free"
+    # Tried when the primary model fails (transport error, rate limit, or rejected
+    # output), before giving up and using the rule-based planner.
     fallback_model: str | None = None
     timeout_s: float = Field(30.0, gt=0)
     max_tokens: int = Field(2000, gt=0)

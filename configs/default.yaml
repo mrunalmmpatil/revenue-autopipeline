@@ -4,6 +4,13 @@ run:
 llm:
   enabled: true
   provider: openrouter
-  model: meta-llama/llama-3.3-70b-instruct
+  # Free-tier by default: no credits required (rate-limited ~50 req/day on a
+  # no-credit account; 429s fall back to the rule-based planner). `openrouter/free`
+  # auto-routes to any available free model — most 429-resistant as the primary.
+  # Override with AUTOPIPELINE_LLM__MODEL=<any openrouter.ai/models id> for a paid one.
+  model: openrouter/free
+  # Tried when the primary is rate-limited/unavailable, before the rule-based
+  # planner takes over. Llama 3.3 70B is the strongest free general instruct model.
+  fallback_model: meta-llama/llama-3.3-70b-instruct:free
   timeout_s: 30
   send_sample_rows: false
