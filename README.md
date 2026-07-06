@@ -64,12 +64,20 @@ the template insight writer produce the complete report.
 ## LLM mode (optional)
 
 The planner talks to any OpenAI-compatible provider; OpenRouter and Groq are
-preconfigured. Open the `.env` file at the repo root (gitignored; created from
-`.env.example` if missing), paste your key, and pick a model:
+preconfigured. The default is **free-tier**: `openrouter/free` (an auto-router
+across available free models), falling back to `meta-llama/llama-3.3-70b-instruct:free`
+— it needs a key but no credits. Free tier is rate-limited (~50 requests/day on a
+no-credit account; a 429 just falls back to the rule-based planner), so add a few
+dollars of OpenRouter credits for reliable LLM runs. Open the `.env` file at the
+repo root (gitignored; created from `.env.example` if missing), paste your key,
+and (optionally) override the model:
 
 ```bash
-OPENROUTER_API_KEY=sk-or-...                              # your key
-AUTOPIPELINE_LLM__MODEL=meta-llama/llama-3.3-70b-instruct # any openrouter.ai/models id
+OPENROUTER_API_KEY=sk-or-...                                          # your key
+# Optional — the default is already free-tier. Use any openrouter.ai/models id
+# for a paid, higher-throughput model:
+AUTOPIPELINE_LLM__MODEL=openrouter/free
+AUTOPIPELINE_LLM__FALLBACK_MODEL=meta-llama/llama-3.3-70b-instruct:free
 
 # or Groq instead:
 AUTOPIPELINE_LLM__PROVIDER=groq
@@ -82,7 +90,8 @@ Verify the connection before a full run:
 ```bash
 .venv/bin/autopipeline llm-check
 # provider : openrouter
-# model    : meta-llama/llama-3.3-70b-instruct
+# model    : openrouter/free
+# fallback : meta-llama/llama-3.3-70b-instruct:free
 # reply    : ready
 # LLM connection OK — runs will use the LLM planners.
 ```
