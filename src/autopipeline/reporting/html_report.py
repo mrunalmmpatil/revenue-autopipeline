@@ -175,6 +175,46 @@ def _kpi_icon(fact_id: str) -> str:
     return "📊"
 
 
+# KPI tiles sit in narrow columns; a long title truncates with an ellipsis in
+# the app. Keep the tile title short and legible — the full label rides along as
+# a tooltip (see webapp `_render_tiles`), so nothing is lost.
+CONCISE_LABEL_MAX = 18
+
+_SHORT_LABEL_BY_FACT = {
+    "biz_total_revenue": "Total revenue",
+    "biz_transactions": "Transactions",
+    "biz_avg_transaction": "Avg. sale",
+    "biz_mom_growth": "MoM growth",
+    "biz_best_month": "Peak month",
+    "biz_worst_month": "Slow month",
+    "model_best": "Best model",
+}
+_SHORT_LABEL_BY_PREFIX = (("biz_share_", "Top segment"), ("corr_", "Top driver"))
+
+
+def _concise_label(fact_id: str, label: str) -> str:
+    """A short, clear tile title. Keep a label that is already concise; replace a
+    long one with a canonical short name (never a mid-word ``…`` truncation)."""
+    label = (label or "").strip()
+    if 0 < len(label) <= CONCISE_LABEL_MAX:
+        return label
+    if fact_id in _SHORT_LABEL_BY_FACT:
+        return _SHORT_LABEL_BY_FACT[fact_id]
+    for prefix, short in _SHORT_LABEL_BY_PREFIX:
+        if fact_id.startswith(prefix):
+            return short
+    if not label:
+        return "KPI"
+    # Fall back to whole words that fit — no dangling ellipsis.
+    fitted = ""
+    for word in label.split():
+        candidate = f"{fitted} {word}".strip()
+        if fitted and len(candidate) > CONCISE_LABEL_MAX:
+            break
+        fitted = candidate
+    return fitted or label[:CONCISE_LABEL_MAX]
+
+
 def _compact_number(value: float) -> str:
     for threshold, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
         if abs(value) >= threshold:
@@ -227,7 +267,8 @@ def _kpi_tiles(
             direction = "up" if fact.value > 0 else "down" if fact.value < 0 else None
         tiles.append(
             {
-                "label": kpi.label,
+                "label": _concise_label(fact.id, kpi.label),
+                "full_label": kpi.label,
                 "value": _format_fact_value(fact),
                 "direction": direction,
                 "icon": _kpi_icon(fact.id),

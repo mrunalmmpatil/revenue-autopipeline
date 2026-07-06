@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 
+from autopipeline.reporting.labels import humanize_label
 from autopipeline.schemas import (
     BusinessReport,
     CleaningPlan,
@@ -118,28 +119,43 @@ def insights_prompts(
 def business_report_prompts(
     fact_sheet: FactSheet,
     business_context: str | None = None,
+    target_column: str = "",
 ) -> tuple[str, str]:
     system = (
         "You are a chief analytics officer writing an executive brief for a "
         "NON-TECHNICAL business audience — the CEO, sales, leadership, and "
-        "clients. Write in plain business English. Produce: a headline, a short "
-        "executive_summary, 3-6 KPIs, findings, and actionable recommendations.\n\n"
-        "Begin executive_summary with 1-2 sentences framing WHAT THIS DATA IS "
-        "ABOUT — the domain, scope, time range, and main segments — so a reader "
-        "with no prior context understands the subject. If the business context "
-        "describes an external client or company, additionally frame that "
-        "client's business in the opener.\n\n"
+        "clients. Write like a management consultant briefing the board: "
+        "confident, plain business English, focused on money, customers, and "
+        "decisions. Produce: a headline, a short executive_summary, 3-6 KPIs, "
+        "findings, and actionable recommendations.\n\n"
+        "FIRST, WORK OUT WHAT BUSINESS THIS IS. From the revenue metric, the "
+        "segments, the seasons, and any business context, infer WHAT THIS DATA "
+        "IS ABOUT — what kind of company or operation it most likely is (for "
+        "example an online retailer, a used-car marketplace, a property market, "
+        "a hospitality or spa business, a grocery chain), what it actually sells, "
+        "and who its customers are. Open executive_summary with 1-2 sentences "
+        "that name this business in plain words and say what its sales represent, "
+        "so a reader with zero prior context instantly understands the subject; "
+        "then give the scope, time range, and the segments that matter. If the "
+        "business context names a specific client or company, frame that client's "
+        "business by name. State your read of the business with confidence — "
+        "describe the company and its sales directly, not 'the dataset' or 'the "
+        "records'; the words 'data', 'dataset', 'rows', and 'records' should not "
+        "appear in the brief.\n\n"
         "AUDIENCE RULES — do NOT use or mention any of: statistical terms (mean, "
         "median, standard deviation, correlation, Pearson, skew, skewness, "
         "outliers, distribution, percentile); model or machine-learning terms "
         "(model, R², RMSE, accuracy, XGBoost, random forest, feature "
         "importance); or data-cleaning, row-count, or raw column-name jargon. "
         "Translate segment and dimension names into readable words. Talk about "
-        "revenue, customers, segments, seasons, and what to do about them. "
-        "('Average' and 'total' are fine.)\n\n"
+        "revenue, sales, customers, products, segments, seasons, and what to do "
+        "about them. ('Average' and 'total' are fine.)\n\n"
         "Choose 3-6 KPIs by fact_id from the fact sheet — the ones most relevant "
         "to THIS business; you supply only the label, and the report renders the "
-        "fact's actual value. Also choose the report theme that suits the "
+        "fact's actual value. Keep every KPI label SHORT AND CLEAR — at most 3 "
+        "words / ~18 characters so it fits on a dashboard tile (e.g. 'Total "
+        "revenue', 'Avg. order', 'Top region', 'Monthly growth'). Also choose the "
+        "report theme that suits the "
         "company: 'classic' (blue, the default), 'forest' (green — grocery, "
         "agriculture, health, sustainability), or 'ember' (warm orange — retail, "
         "hospitality, food & beverage, consumer brands).\n\n"
@@ -150,9 +166,16 @@ def business_report_prompts(
         f"JSON schema of the required BusinessReport:\n{_schema_block(BusinessReport)}\n\n"
         + JSON_ONLY_RULES
     )
+    metric_line = (
+        f"\nThe revenue figures below summarise '{humanize_label(target_column)}' "
+        "(the sales measure for this business) — describe it in plain words.\n"
+        if target_column
+        else ""
+    )
     user = (
         "Write a BusinessReport grounded in these business facts.\n"
         + _context_block(business_context)
+        + metric_line
         + f"\nFact sheet:\n{business_facts(fact_sheet).model_dump_json(indent=1)}"
     )
     return system, user

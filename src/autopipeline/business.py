@@ -53,7 +53,9 @@ def generate_business_report(
     ``(None, provenance)``."""
     report, provenance = run_ladder(
         BusinessReport,
-        business_report_prompts(fact_sheet, business_context=business_context),
+        business_report_prompts(
+            fact_sheet, business_context=business_context, target_column=target_column
+        ),
         lambda r: validate_business_report(r, fact_sheet),
         llm,
         client=client,

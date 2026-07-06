@@ -164,9 +164,25 @@ def _extract(ctx: PipelineContext) -> dict[str, Any]:
 def _render_tiles(tiles: list[dict[str, Any]]) -> None:
     if not tiles:
         return
+    # Titles are already kept short (see html_report `_concise_label`); allow the
+    # rare boundary case to wrap onto a second line rather than get an ellipsis.
+    st.markdown(
+        "<style>"
+        "[data-testid='stMetricLabel'], [data-testid='stMetricLabel'] * {"
+        " white-space: normal !important; overflow: visible !important;"
+        " text-overflow: clip !important; line-height: 1.25; }"
+        "</style>",
+        unsafe_allow_html=True,
+    )
     for col, tile in zip(st.columns(len(tiles)), tiles):
         arrow = {"up": " ▲", "down": " ▼"}.get(tile.get("direction") or "", "")
-        col.metric(f'{tile["icon"]} {tile["label"]}', f'{tile["value"]}{arrow}')
+        # The tile shows a short title; the tooltip carries the full KPI name.
+        full = tile.get("full_label") or tile["label"]
+        col.metric(
+            f'{tile["icon"]} {tile["label"]}',
+            f'{tile["value"]}{arrow}',
+            help=full if full != tile["label"] else None,
+        )
 
 
 def _render_business_tab(data: dict[str, Any]) -> None:
